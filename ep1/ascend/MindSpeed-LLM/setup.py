@@ -58,22 +58,23 @@ try:
     op_files = []
     op_files += glob.glob("modellink/te/ops/csrc/*.cpp")
     op_files += glob.glob("modellink/te/ops/csrc/cann/*.cpp")
-    ext_ops = cpp_extension.NpuExtension(
-        name="ascendspeed_te_ops",
-        sources=op_files,
-        extra_compile_args=[
-        '-Wno-sign-compare',
-        '-Wno-deprecated-declarations',
-        '-Wno-return-type',
-        '-D__FILENAME__=\"$(notdir $(abspath $<))\"',
-        '-I' + imp.find_module('torch_npu')[1] + "/include/third_party/acl/inc",
-        '-I' + ASCEND_TOOLKIT_HOME + '/include/',
-        '-fstack-protector-all', '-Wl,-z,relro,-z,now,-z,noexecstack',
-        '-fPIC', '-pie', '-Wl,--disable-new-dtags,--rpath', '-s',
-    ],
-    )
-    exts.append(ext_ops)
-    cmd_class = {"build_ext": BuildExtension.with_options(use_ninja=False)}
+    if op_files:
+        ext_ops = cpp_extension.NpuExtension(
+            name="ascendspeed_te_ops",
+            sources=op_files,
+            extra_compile_args=[
+            '-Wno-sign-compare',
+            '-Wno-deprecated-declarations',
+            '-Wno-return-type',
+            '-D__FILENAME__=\"$(notdir $(abspath $<))\"',
+            '-I' + imp.find_module('torch_npu')[1] + "/include/third_party/acl/inc",
+            '-I' + ASCEND_TOOLKIT_HOME + '/include/',
+            '-fstack-protector-all', '-Wl,-z,relro,-z,now,-z,noexecstack',
+            '-fPIC', '-pie', '-Wl,--disable-new-dtags,--rpath', '-s',
+        ],
+        )
+        exts.append(ext_ops)
+        cmd_class = {"build_ext": BuildExtension.with_options(use_ninja=False)}
 except Exception:
     print('Can not find env : ASCEND_TOOLKIT_HOME or ATB_HOME_PATH, ops setup failed')
 

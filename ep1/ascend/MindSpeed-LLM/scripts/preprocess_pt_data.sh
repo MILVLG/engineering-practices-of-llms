@@ -5,29 +5,28 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-# === User configurable knobs (match design.md v0.1) ===
-DATA_ROOT=${DATA_ROOT:-/data2/datasets/pretrain_subset_50GB}
+# === User configurable knobs ===
+DATA_ROOT=${DATA_ROOT:-/data/ep1/datasets/pretrain_mixed_20GB}
 TOKENIZER_DIR=${TOKENIZER_DIR:-assets/zen_tokenizer}
-OUTPUT_ROOT=${OUTPUT_ROOT:-/data2/datasets/pretrain_preprocessed}
+OUTPUT_ROOT=${OUTPUT_ROOT:-/data/ep1/datasets/pretrain_preprocessed}
+JSON_KEYS=${JSON_KEYS:-text}
 SEQ_LEN=${SEQ_LEN:-1000000000}
 WORKERS=${WORKERS:-32}
+TRAIN_SUBS=${TRAIN_SUBS:-8}
+VAL_SUBS=${VAL_SUBS:-1}
 
 if [[ ! -d "$DATA_ROOT" ]]; then
-  echo "[ERROR] DATA_ROOT '$DATA_ROOT' 不存在，检查 design.md 中的数据路径." >&2
+  echo "[ERROR] DATA_ROOT '$DATA_ROOT' 不存在，请检查预训练混合数据集路径。" >&2
   exit 1
 fi
 
 if [[ ! -f "$TOKENIZER_DIR/tokenizer.json" ]]; then
-  cat <<'EOF' >&2
-[ERROR] 未在 TOKENIZER_DIR 中找到 tokenizer.json。
-请先运行 tools/export_tiktoken_tokenizer.py 将 tokenizer.pkl 导出到 assets/zen_tokenizer 或传入 TOKENIZER_DIR 指向已有的 HF 目录，再重新执行本脚本。
-EOF
+  echo "[ERROR] 未在 TOKENIZER_DIR '$TOKENIZER_DIR' 中找到 tokenizer.json。" >&2
   exit 1
 fi
 
 mkdir -p "$OUTPUT_ROOT/train" "$OUTPUT_ROOT/val"
 
-    # --streaming \
 run_preprocess() {
   local split=$1
   local n_subsets=$2
@@ -39,11 +38,11 @@ run_preprocess() {
     return
   fi
 
-  echo "[INFO] 开始处理 $split -> $out_prefix"
+  echo "[INFO] 开始处理 $split -> $out_prefix (key=$JSON_KEYS, workers=$WORKERS, n_subs=$n_subsets)"
   python ./preprocess_data.py \
     --input "$input_path" \
     --handler-name GeneralPretrainHandler \
-    --json-keys content \
+    --json-keys "$JSON_KEYS" \
     --n-subs "$n_subsets" \
     --cache-dir "$out_prefix.cache" \
     --tokenizer-type PretrainedFromHF \
@@ -56,7 +55,7 @@ run_preprocess() {
     --log-interval 200
 }
 
-run_preprocess train 8
-run_preprocess val 1
+run_preprocess train "$TRAIN_SUBS"
+run_preprocess val "$VAL_SUBS"
 
-echo "[INFO] 预处理完成，产物位于 $OUTPUT_ROOT/{train,val}"
+echo "[INFO] 预处理完成，产物位于 $OUTPUT_ROOT/{train,val}/mmap_data_${JSON_KEYS}_document.{bin,idx}"

@@ -1,42 +1,62 @@
-# 第一步: 安装 MindSpeed
+# 实验一环境配置说明（昇腾 910B Docker 环境）
 
-新建虚拟环境并安装 MindSpeed
+本实验统一采用 Docker 镜像交付，镜像内置：
+- Ubuntu 22.04（ARM64 / `aarch64`）
+- CANN `8.0.RC3`（Toolkit + Kernels-910B + NNAL）
+- Python `3.10` 虚拟环境（`/opt/venv`，已加入默认 `PATH`）
+- `torch==2.5.1`、`torch-npu==2.5.1.post1`、`numpy==1.25.2`、`transformers==4.43.2`、`peft==0.7.1`
+- Ascend `apex`（已带 `--cpp_ext` 编译安装）
+- `MindSpeed`（commit `4ea42a23`）以及 `datasets`、`pyarrow`、`matplotlib`、`pandas`、`tiktoken`、`sentencepiece` 等依赖
+
+## 方式一：直接使用已部署的容器（学生推荐）
+
+助教已在每组服务器上加载镜像并启动 4 卡容器 `ep1_lab`，直接进入容器即可开展实验：
 
 ```bash
-conda create -n llm_pretrain python=3.10 -y
-conda activate llm_pretrain
-
-git clone https://gitee.com/ascend/MindSpeed.git
-cd MindSpeed
-git checkout 4ea42a23
-pip install . --index-url https://pypi.tuna.tsinghua.edu.cn/simple
-cd ..
+docker exec -it ep1_lab /bin/bash
+cd /data/ep1/MindSpeed-LLM
+npu-smi info
 ```
 
-# 第二步: 安装 MindSpeed-LLM
+## 方式二：在同构昇腾服务器上导入镜像并启动 4 卡容器（助教 / 管理员）
 
-本实验以`./MindSpeed-LLM/`为工作根目录，请先进入该目录并安装 MindSpeed-LLM
+1. 导入导出的镜像压缩包：
 
 ```bash
-cd ./MindSpeed-LLM
-pip install -e . --index-url https://pypi.tuna.tsinghua.edu.cn/simple
+docker load -i ep1-ascend__cann8.0.rc3-pt2.5.1-py3.10.tar.gz
 ```
 
-# 第三步: 安装 apex
+2. 启动 4 卡容器（以映射 NPU 0-3、宿主机 `/data/ep1` 为例）：
 
 ```bash
-cd ..
-git clone https://gitee.com/ascend/apex.git
-cd apex
-bash scripts/build.sh --python=3.10
-pip install --force-reinstall apex/dist/apex-0.1+ascend-cp310-cp310-linux_aarch64.whl
-cd ../MindSpeed-LLM
+docker run -dit \
+  --name ep1_lab \
+  --restart unless-stopped \
+  --shm-size=64g \
+  --ulimit memlock=-1 \
+  --ulimit stack=67108864 \
+  --cap-add=SYS_PTRACE \
+  --security-opt seccomp=unconfined \
+  --device=/dev/davinci0 \
+  --device=/dev/davinci1 \
+  --device=/dev/davinci2 \
+  --device=/dev/davinci3 \
+  --device=/dev/davinci_manager \
+  --device=/dev/devmm_svm \
+  --device=/dev/hisi_hdc \
+  -v /usr/local/Ascend/driver:/usr/local/Ascend/driver:ro \
+  -v /usr/local/Ascend/firmware:/usr/local/Ascend/firmware:ro \
+  -v /usr/local/dcmi:/usr/local/dcmi:ro \
+  -v /usr/local/sbin/npu-smi:/usr/local/bin/npu-smi:ro \
+  -v /etc/ascend_install.info:/etc/ascend_install.info:ro \
+  -v /data/ep1:/data/ep1 \
+  ep1-ascend:cann8.0.rc3-pt2.5.1-py3.10
 ```
 
-# 第四步: 下载预训练数据集
+如需在同一台 8 卡服务器上启动第二组 4 卡容器，将 `--name` 改为 `ep1_lab_g2`，设备改为 `/dev/davinci4` ~ `/dev/davinci7`，挂载目录改为对应组的工作目录即可。
 
-使用以下命令下载预训练数据集到`/data/datasets/`目录下
+3. 若需将仓库代码以可编辑模式安装进容器环境（可选，直接从 `/data/ep1/MindSpeed-LLM` 运行时通常非必需）：
 
 ```bash
-obsutil cp obs://hangdian/Ultra-FineWeb-ShaoZW_subset /data/datasets/ -r -f
+docker exec -it ep1_lab pip install --no-deps --no-build-isolation -e /data/ep1/MindSpeed-LLM
 ```

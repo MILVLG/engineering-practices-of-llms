@@ -4,7 +4,7 @@
 - Python 3.10+
 - `matplotlib`（已通过清华源安装：`pip install -i https://pypi.tuna.tsinghua.edu.cn/simple matplotlib`）
 
-> 所有命令默认在 `m2` 虚拟环境中执行。
+> 所有命令默认在 `ep1_lab` 容器环境（`/data/ep1/MindSpeed-LLM` 目录）中执行。
 
 ## 1. plot_training_curves.py
 位置：`scripts/plot_training_curves.py`
