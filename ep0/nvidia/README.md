@@ -115,3 +115,26 @@ snapshot_download(
 
 1. **任务一（CIFAR-10 分类网络）**：打开 `CIFAR10/task1_cifar10.ipynb`，补全 `TODO 1`–`TODO 9` 后依次运行数据加载、训练保存与加载权重推理。
 2. **任务二（Qwen 大模型推理）**：打开 `Qwen_Inference/task2_qwen_inference.ipynb`，依次运行基础问答、Greedy / Top-K / Top-P 采样对比与不同长度测试，并结合 `nvidia-smi` 观察显存占用与释放。
+
+---
+
+## 课后作业要求
+
+本次作业以**小组（5–6 人/组）**为单位分工完成，由组长汇总提交 **1 份 PDF 实验报告**（命名格式：`第X组_ep0实验报告.pdf`）。可直接使用同目录下的报告模板 [`homework_report_template.md`](./homework_report_template.md) 填入代码、截图与观察说明后导出为 PDF。
+
+报告需包含以下 5 部分内容：
+
+1. **小组信息与成员分工**：注明小组编号、使用 GPU 型号，以及每位组员的姓名、学号与分工说明。
+2. **环境配置与 GPU 检查（15 分）**：附上 `nvidia-smi` 与 `torch.cuda.is_available()` 的验证输出截图。
+3. **任务一：CIFAR-10 分类网络跑通（30 分）**：
+   - 贴出补全 `TODO 1`–`TODO 9` 后的 `Model` 类代码；
+   - 附上默认参数（`lr=0.01, batch_size=64, num_epochs=30`）训练结束的 Loss / Accuracy 曲线截图，并记录首尾两轮数值；
+   - 附上加载保存的 `.pth` 权重后对随机测试图片预测的截图与结果。
+4. **任务二：Qwen2.5-3B 大模型推理体验（30 分）**：
+   - 附上模型加载后 `nvidia-smi` 显示的 GPU 显存占用截图与数值；
+   - 附上 Greedy / Top-K / Top-P 三种采样方式的输出截图及简短对比观察；
+   - 附上 Short / Long / Extreme 不同输出长度测试的截图及观察说明。
+5. **小组动手小尝试与总结（25 分）**：
+   - **任务一超参数调整与 Loss 观察（10 分）**：调整至少 1 组训练超参数（如 `lr`、`batch_size` 或 `num_epochs`），附新训练曲线截图，对比默认设置简述 Loss 收敛与准确率变化；
+   - **任务二推理参数与 Prompt 探索（10 分）**：① 固定同一问题调整推理参数（如 `temperature`、`top_k` / `top_p` 或 `max_new_tokens`）对比截图；② 自行设计 2 个不同写法或不同任务的 Prompt 对比截图，并简要总结其对模型输出的影响；
+   - **小组总结与问题记录（5 分）**：简述本次实验收获，或环境配置与运行过程中遇到的问题及解决办法。
