@@ -98,6 +98,8 @@ def _add_deepseek_moe_args(parser):
     group.add_argument('--n-shared-experts', type=int, default=None,
                        help='This value is the number of shared experts, which is equal to the intermediate_size '
                             'of the shared experts divided by the moe_intermediate_size.')
+    group.add_argument('--shared-expert-gate', action='store_true', default=False,
+                       help='Apply a sigmoid linear gate to shared expert output (Qwen2MoE style).')
     group.add_argument('--topk-group', type=int, default=None,
                        help='Choose topK group experts in group_limited_greedy_topK method')
     group.add_argument('--routed-scaling-factor', type=float, default=None, help='The routed scaling factor')
@@ -506,9 +508,13 @@ def add_parser_argument_choices_value(parser, argument_name, value):
     if parser._actions:
         for action in parser._actions:
             if isinstance(action, argparse._ArgumentGroup):
-                add_parser_argument_choices_value(action, argument_name)
+                add_parser_argument_choices_value(action, argument_name, value)
             elif isinstance(action, argparse.Action) and argument_name in action.option_strings:
-                action.choices.append(value)
+                if action.choices is not None and value not in action.choices:
+                    if isinstance(action.choices, list):
+                        action.choices.append(value)
+                    else:
+                        action.choices = list(action.choices) + [value]
 
 
 def _add_alibi_args(parser):
@@ -553,7 +559,9 @@ def _add_dataset_args(parser):
 
 def _validate_create_attention_mask_in_dataloader(args):
     args.create_attention_mask_in_dataloader = False
-    reset_data = args.reset_attention_mask
+    # FlashAttention with reset_position_ids uses hardware TND varlen masking,
+    # so skip building full [mbs, 1, S, S] masks on CPU in the dataloader.
+    reset_data = args.reset_attention_mask and not (args.use_flash_attn and args.reset_position_ids)
     alibi_without_flash_attn = args.position_embedding_type == 'alibi' and not args.use_flash_attn
     if reset_data or alibi_without_flash_attn or args.tokenizer_padding_side == "left":
         args.create_attention_mask_in_dataloader = True

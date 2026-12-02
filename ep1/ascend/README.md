@@ -2,207 +2,210 @@
 
 ## 实验目标与项目介绍
 
-本实验旨在帮助学生掌握大语言模型（LLM）预训练的基本技术和完整流程。通过本实验，学生将学习基于 Megatron-LM / MindSpeed-LLM 框架与生态的一系列大模型训练技术，掌握相关技能，包括预训练数据集 tokenize 与 mmap 预处理、模型预训练任务执行、训练吞吐效能分析，以及预训练后的模型评估。
+本实验旨在帮助学生掌握大语言模型（LLM）预训练的基本技术和完整流程。通过本实验，学生将基于 MindSpeed-LLM / Megatron-Core 框架，在 4 卡华为昇腾 910B 环境下独立完成一个约 357M 参数（激活参数约 110M）的稀疏专家混合（MoE）语言模型的从头预训练，涵盖预分词数据预处理、烟测与学习率探索、30B tokens 正式预训练以及多维度模型评估。
 
-本项目的实验代码基于 [MindSpeed-LLM 1.0.RC3](https://gitee.com/ascend/MindSpeed-LLM) 改造而成，针对本年度 4 卡昇腾 910B 实验环境优化了模型规模、并行配置与实验脚本（主要位于 `MindSpeed-LLM/scripts/`）。
+本项目的实验代码基于 [MindSpeed-LLM 1.0.RC3](https://gitee.com/ascend/MindSpeed-LLM) 改造而成，针对本年度 4 卡昇腾 910B 环境适配了 MoE 模型结构与实验脚本（位于 `MindSpeed-LLM/scripts/`）。
 
-**分组实验安排：每组分配 4 张昇腾 910B 加速卡。建议组内分工协作，一部分同学负责数据预处理（tokenize）与主模型预训练，另一部分同学负责效率消融实验与日志分析（注意同一时刻不要同时跑多个训练进程争抢显存和算力）。**
+**分组实验安排：每组独占 4 张昇腾 910B 加速卡。运行正式训练时请先与组内同学确认设备空闲，同一时刻不要同时启动多个占用 NPU 的训练或评估进程。**
 
 ## 实验依赖与环境配置
 
 ### 1. 软硬件基础环境
 
-本实验已通过 Docker 镜像预装完整依赖（镜像内置 CANN 8.0.RC3 与全部 Python 包，启动时挂载宿主机昇腾驱动与 4 张 NPU 设备）：
-
-| 加速卡型号 | 容器内 CANN 版本 | Python 版本 | 主要 Python 包依赖 |
-|------------|------------------|-------------|--------------------|
-| 4 × 昇腾 910B | CANN 8.0.RC3（Toolkit + Kernels-910B + NNAL） | Python 3.10 | torch 2.5.1，torch-npu 2.5.1.post1，MindSpeed (4ea42a23)，apex，transformers 4.43.2 等 |
-
-助教已在服务器上为大家启动好开箱即用的 4 卡容器 `ep1_lab`，无需手动安装依赖。若需了解手动环境配置细节，可参考 [docs/environment.md](./docs/environment.md)。
+每组独占 **4 × 昇腾 910B** 加速卡，助教已预先配置好可直接使用的 Docker 容器环境（内置 CANN 8.0.RC3、Python 3.10、PyTorch 2.5.1 / torch-npu、MindSpeed 等），无需手动安装依赖。环境配置详情见 [docs/environment.md](./docs/environment.md)。
 
 ### 2. 文件资源
 
-本实验所需的文件资源位于容器内的 `/data/ep1/` 目录（与宿主机 `/data/ep1/` 共享挂载）：
+本实验所需的大规模数据与分词器已预先放置在容器内的 `/data/ep1/` 目录下（只读共享，无需重复下载），说明如下：
 
-- `/data/ep1/MindSpeed-LLM/`：实验项目代码，与本仓库中的 `ep1/ascend/MindSpeed-LLM` 一致，后续操作均以该目录作为工作根目录。
-- `/data/ep1/datasets/pretrain_mixed_20GB/`：助教已提前混合准备好的预训练原始语料（由 ClimbMix 约 75% 与完整 MiniMind `pretrain_t2t` 约 25% 混合而成，约 20 GB Snappy Parquet，含 `train/`、`val/` 及 `smoke_test/` 子目录，文本字段为 `text`）。学生直接从 **tokenize 预处理** 开始，无需自行采样。
-- `/data/ep1/datasets/pretrain_preprocessed/`：tokenize 后生成的 mmap 格式数据集默认输出路径。
-- `/data/ep1/datasets/eval/mmlu_subset` 与 `/data/ep1/datasets/eval/cmmlu_subset`：MMLU / CMMLU 评估数据集子集。
+- `/data/ep1/tokenizers/deepseek-coder-1.3b-base/`：本实验统一使用的分词器（基于 `deepseek-coder-1.3b-base`，词表填充对齐至 32,128）。
+- `/data/ep1/datasets/pretrain_mixed/`：助教预先准备好的混合预训练原始语料（Parquet 格式，含 `train/`、`val/` 和 `smoke_test/` 子目录，文本字段为 `text`）。学生直接从预分词开始，无需自行下载和采样语料。
+- `/data/ep1/datasets/pretrain_preprocessed/`：预分词生成的 Megatron mmap 格式（`.bin` + `.idx`）数据默认输出路径。
+- `/data/ep1/datasets/eval/`：模型评估数据集目录，包含 `ceval/`、`hellaswag/` 和 `arc_easy/` 三个基准。
+
+实验项目代码由同学登录容器后自行克隆至 `/data/ep1/engineering-practices-of-llms/`，后续命令均以其中的 `ep1/ascend/MindSpeed-LLM/` 作为工作根目录。
 
 ## 基础操作指南
 
-### 1. 进入容器
+### 1. 登录容器环境与克隆代码
 
-登录服务器后，执行以下命令进入容器（容器内默认已加载 Python 3.10 虚拟环境及 CANN 8.0.RC3 环境变量，且工作目录默认为 `/data/ep1/MindSpeed-LLM`）：
+各小组专属的服务器地址、登录密钥与 SSH 连接指南将由助教在课程群内单独下发。按照指南通过 SSH 登录即可直接进入本组的 4 卡容器（默认用户为 `student`，家目录为 `/data/ep1`，Python 虚拟环境及 CANN 环境变量已自动激活）。
 
-```bash
-docker exec -it ep1_lab /bin/bash
-```
-
-进入容器后，可执行 `npu-smi info` 确认当前可见的 4 张 NPU 状态正常，并确认当前目录为：
+登录后先确认 4 张 NPU 状态正常，并克隆本实验仓库后进入工作根目录：
 
 ```bash
-cd /data/ep1/MindSpeed-LLM
+npu-smi info
+cd /data/ep1
+git clone https://github.com/MILVLG/engineering-practices-of-llms.git
+cd /data/ep1/engineering-practices-of-llms/ep1/ascend/MindSpeed-LLM
 ```
-
-退出容器命令行窗口时，若要保持长时间训练任务不因 SSH 断连而中断，请务必在容器内配合 `screen`（或 `tmux`）工具运行训练任务。
 
 ### 2. screen 工具的使用
 
+为防止预分词或长时间训练因 SSH 断连而中断，请务必在容器内使用 `screen`（或 `tmux`）创建可分离的后台会话：
+
 ```bash
 screen -S ep1_train        # 创建新的 screen 会话
-# 在会话中按 Ctrl+A 再按 D 可分离会话，进程继续在后台运行
+# 在会话中先按 Ctrl+A，再按 D 可分离会话，进程继续在后台运行
 screen -rD ep1_train       # 重新连接之前的会话
 screen -ls                 # 查看当前所有 screen 会话
 ```
 
 ## 实验设计与指导
 
-*注：下述命令均在容器 `ep1_lab` 的 `/data/ep1/MindSpeed-LLM/` 目录下执行。*
+*注：下述所有命令均以 `/data/ep1/engineering-practices-of-llms/ep1/ascend/MindSpeed-LLM/` 作为工作根目录。预分词、烟测、正式训练与模型评估均提供独立脚本，请按流程依次执行；训练曲线可视化脚本可在烟测及训练过程中随时运行。*
 
-### 1. 实验设定与流程
+### 1. 实验设定
 
-针对 4 卡昇腾 910B 环境，小型 LLM 从头预训练任务的参考设定如下：
+- **模型架构**：20 层 `Qwen2MoE` 风格稀疏专家混合模型，总参数量约 357M，单 token 激活参数量约 110M（详情见 [docs/model_and_training_config.md](./docs/model_and_training_config.md)）。
+- **训练规模与批大小**：全局批大小固定为 `GBS = 512`（序列长度 `4096`，每步约 `2.10M` tokens），共训练 `14,305` 步，总计约 **30B tokens**。
 
-- **模型设定**：采用类似 LLaMA2 的架构，默认约 250M 参数（`zen-250m`），具体参数配置见 `scripts/pretrain_model.sh`（各项维度均支持被 1/2/4 整除，便于 4 卡并行策略消融实验）。
-- **Tokenizer**：使用 `assets/zen_tokenizer`（词表大小 65,536）。
-- **预训练数据集**：使用助教准备好的混合语料 `/data/ep1/datasets/pretrain_mixed_20GB`（ClimbMix 75% + MiniMind `pretrain_t2t` 全量 25%，约 20 GB），学生使用 `scripts/preprocess_pt_data.sh` 完成 tokenize 与 mmap 转换。
-- **评估数据集**：使用 `/data/ep1/datasets/eval/mmlu_subset`（及可选 `cmmlu_subset`）进行基线评估。
-- **研究性任务**：针对预训练过程中的 *训练吞吐效率（必选）* 和 *模型性能（可选，加分项）* 进行消融实验与分析，详见 [消融实验](#5-消融实验)。效率消融实验可先对 `smoke_test` 数据集进行预处理并快速运行。
+> 在默认实验中，**模型架构、训练数据集、全局批大小（`GBS = 512`）与总训练步数（`14,305` 步）必须保持固定**；同学们需要在烟测环节自主探索并确定合适的学习率。若希望探索架构、优化器或损失函数等更广泛的改进，可参与 [第 7 节 加分实验](#7-加分实验选做)。
 
-### 2. 数据预处理（Tokenize）
+### 2. 数据预处理（预分词）
 
-本实验已省去原始语料采样步骤，直接对助教准备好的混合数据集进行 tokenize 并转换为 MindSpeed-LLM / Megatron 所需的 mmap（`.bin` + `.idx`）格式：
+运行 `scripts/preprocess_pt_data.sh` 对原始混合语料执行并行分词，默认依次处理 `smoke_test/train`、`smoke_test/val`、`val`、`train` 四个子集并输出至 `/data/ep1/datasets/pretrain_preprocessed/`（如需调整目录或并行进程数，可通过环境变量覆盖脚本顶部的默认变量）：
 
 ```bash
 bash scripts/preprocess_pt_data.sh
 ```
 
-脚本主要可通过环境变量覆盖的参数如下：
-- `DATA_ROOT`：输入混合 Parquet 数据目录（默认 `/data/ep1/datasets/pretrain_mixed_20GB`）
-- `TOKENIZER_DIR`：tokenizer 目录（默认 `assets/zen_tokenizer`）
-- `OUTPUT_ROOT`：输出 mmap 目录（默认 `/data/ep1/datasets/pretrain_preprocessed`）
-- `JSON_KEYS`：提取文本的列名（默认 `text`）
-- `WORKERS`：并行分词进程数（默认 `32`）
-
-预处理完成后，将在 `$OUTPUT_ROOT/{train,val}/` 下生成 `mmap_data_text_document.bin` 与 `mmap_data_text_document.idx`。
-
-若需快速准备冒烟/效率消融用的小数据集，可执行：
+如果想先快速生成小数据集跑通环境烟测，也可以先单独预处理 `smoke_test`：
 
 ```bash
-DATA_ROOT=/data/ep1/datasets/pretrain_mixed_20GB/smoke_test \
-OUTPUT_ROOT=/data/ep1/datasets/smoke_test_preprocessed \
-TRAIN_SUBS=1 VAL_SUBS=1 \
-bash scripts/preprocess_pt_data.sh
+SPLITS="smoke_test/train smoke_test/val" bash scripts/preprocess_pt_data.sh
 ```
 
-### 3. 模型预训练
+### 3. 烟测验证与学习率探索
 
-完成数据预处理后，使用 `scripts/pretrain_model.sh` 启动 4 卡预训练任务：
+#### 3.1 环境烟测
+
+直接执行 `scripts/smoke_test.sh`，默认使用 `smoke_test` 数据集在 `GBS = 512` 下运行 10 步训练、验证并保存检查点（耗时约 2–3 分钟）：
 
 ```bash
-bash scripts/pretrain_model.sh
+bash scripts/smoke_test.sh
 ```
 
-#### 3.1 默认模型架构配置（`zen-250m`，约 252M 参数）
+确认终端日志中 4 张 NPU 正常调用、`lm loss` 稳步下降且无 `NaN` 报错，验证与检查点保存均顺利完成即可。
 
-| 参数 | 默认值 | 说明 |
-|------|--------|------|
-| `NUM_LAYERS` | 16 | Transformer 层数（可被 PP=1/2/4 整除） |
-| `HIDDEN_SIZE` | 768 | 隐藏层维度 |
-| `NUM_ATTN_HEADS` | 12 | 注意力头数（`head_dim=64`，可被 TP=1/2/4 整除） |
-| `FFN_HIDDEN_SIZE` | 3072 | SwiGLU FFN 隐藏层维度 |
-| `BATCH_LENGTH` | 4096 | 序列长度 |
-| `position-embedding-type` | rope | 旋转位置编码 |
-| `normalization` | RMSNorm | 归一化方式 |
+#### 3.2 学习率探索
 
-#### 3.2 默认训练配置
-
-| 参数 | 默认值 | 说明 |
-|------|--------|------|
-| `TRAIN_ITERS` | 20000 | 训练步数（约 5.24B tokens） |
-| `TOKENS_PER_STEP` | 262144 | 每步训练 token 数（`GBS = 64`） |
-| `BATCH_SIZE_PER_DEVICE` | 4 | 单卡 micro-batch size |
-| `LR` | 3e-4 | 初始学习率（cosine 衰减，warmup 1%） |
-
-#### 3.3 4 卡并行设置
-
-默认使用 4 卡纯数据并行（`GPUS_PER_NODE=4`, `TP=1`, `PP=1`, `CP=1`, `DP=4`）。所有并行参数均支持通过环境变量快速覆盖以开展消融实验，例如：
+在启动正式 30B 训练前，同学们需要在保持架构、数据与 `GBS = 512` 不变的前提下，自行设定不同的 `LR` 开展短步数对照实验，观察 loss 收敛速度与训练稳定性（如 `grad norm` 波动、是否出现尖峰或发散），以确定正式训练的学习率：
 
 ```bash
-# 示例：4 卡下测试 TP=2, DP=2 吞吐效率（使用 smoke_test 数据集跑 50 步）
-DATA_PATH=/data/ep1/datasets/smoke_test_preprocessed/train/mmap_data_text_document \
-VAL_DATA_PATH=/data/ep1/datasets/smoke_test_preprocessed/val/mmap_data_text_document \
-TP=2 PP=1 CP=1 TRAIN_ITERS=50 RUN_TAG=ablation_tp2 \
-bash scripts/pretrain_model.sh
+LR=<你设定的学习率> \
+TRAIN_ITERS=<探索步数> \
+LR_WARMUP_ITERS=<预热步数> \
+SAVE_INTERVAL=0 \
+RUN_TAG=lr_exp_<标签> \
+bash scripts/smoke_test.sh
 ```
 
-#### 3.4 输出与日志
+如需在完整训练集上开展更多步数的对照，可同时覆盖 `DATA_PATH`、`VAL_DATA_PATH`（指向 `/data/ep1/datasets/pretrain_preprocessed/{train,val}/mmap_data_text_document`）及 `EVAL_INTERVAL`；`MIN_LR` 会自动按 `0.1 * LR` 缩放，`SAVE_INTERVAL=0` 可关闭检查点落盘以节省磁盘。探索过程中随时可用 [第 6 节 结果可视化](#6-结果可视化) 对比多组学习率曲线。
 
-- **检查点目录**：`outputs/zen_250m_20k/`（可通过 `CKPT_SAVE_DIR` 或 `RUN_TAG` 自定义）
-- **日志文件**：`logs/zen_250m_20k_<timestamp>.log`
+### 4. 模型预训练
 
-训练过程中默认每 1000 步执行一次验证，每 5000 步保存一次检查点。
+确定学习率后，使用 `scripts/pretrain_model.sh` 启动正式 30B tokens 预训练任务（完整架构与超参数配置见 [docs/model_and_training_config.md](./docs/model_and_training_config.md)）。
 
-#### 3.5 断点续训
+#### 4.1 启动训练
 
-若训练中断或需从指定检查点继续训练，使用 `scripts/pretrain_model_resume.sh`：
+在 `screen` 会话中传入选定的学习率启动正式预训练：
 
 ```bash
-CKPT_DIR=outputs/zen_250m_20k CKPT_LOAD_ITER=10000 bash scripts/pretrain_model_resume.sh
+LR=<你选定的学习率> bash scripts/pretrain_model.sh
 ```
 
-### 4. 模型评估
+在 4 卡昇腾 910B 环境下，默认配置稳态约 10.7 秒/步，完成全部 14,305 步预计耗时约 **42–45 小时**。
 
-使用 `scripts/run_eval.sh` 在 MMLU（或 CMMLU）子集上评估预训练检查点：
+#### 4.2 输出与日志
+
+- **检查点与 TensorBoard**：`outputs/moe_350m_30b/`（可通过 `RUN_TAG` 或 `CKPT_SAVE_DIR` 自定义）
+- **训练日志**：`logs/moe_350m_30b_<timestamp>.log`
+
+默认每 25 步打印一次训练日志，每 250 步执行一次快速验证（2,048 条序列），每 1,000 步保存一次检查点。磁盘紧张时可清理早期不再需要的中间检查点目录。
+
+#### 4.3 断点续训
+
+若训练意外中断，可使用 `scripts/pretrain_model_resume.sh` 从检查点恢复训练（请保持 `LR`、`TRAIN_ITERS`、`GBS` 等超参数与原训练一致）：
 
 ```bash
-bash scripts/run_eval.sh outputs/zen_250m_20k
+# 默认从 latest_checkpointed_iteration.txt 记录的最新检查点续训
+LR=<原训练学习率> CKPT_DIR=outputs/moe_350m_30b bash scripts/pretrain_model_resume.sh
+
+# 也可显式指定要加载的迭代步数
+LR=<原训练学习率> CKPT_DIR=outputs/moe_350m_30b CKPT_LOAD_ITER=5000 bash scripts/pretrain_model_resume.sh
 ```
 
-如需评估 CMMLU 子集，可通过环境变量指定：
+### 5. 模型评估
+
+#### 5.1 运行评估
+
+训练完成后，使用独立评估脚本 `scripts/run_eval.sh` 计算全量验证集 `val loss` 及三个下游基准（默认读取最新检查点并调用 4 张 NPU 并行评测）：
 
 ```bash
-TASK_TYPE=cmmlu TASK_FOLDER=cmmlu_subset EVAL_LANG=zh \
-bash scripts/run_eval.sh outputs/zen_250m_20k
+bash scripts/run_eval.sh outputs/moe_350m_30b
 ```
 
-评估日志默认保存在 `logs/eval_<timestamp>/<task_folder>.log` 中。
+如需快速冒烟检查评估流程，可附加 `EVAL_SMOKE=1`；如需仅执行其中一项，也可附加 `SKIP_BENCHMARKS=1` 或 `SKIP_VAL_LOSS=1`。
 
-### 5. 消融实验
+#### 5.2 评估输出与参考基线
 
-#### 5.1 训练吞吐效率消融实验（必选）
+评估日志、逐题预测与汇总结果 `eval_summary.json` 默认保存在 `logs/eval_<timestamp>/` 目录下（全量 `val loss` 在约 1 亿 tokens 的完整验证集上计算，为不含 MoE 辅助损失的纯下一 token 预测交叉熵）。下表给出默认设定完成 30B tokens 预训练后的参考评测结果，供大家对标验证：
 
-选择一个或多个因子在 4 卡环境下进行对比调研：
-
-1. **Batch Size 配置**：调整 `BATCH_SIZE_PER_DEVICE` 或 `TOKENS_PER_STEP`
-2. **并行策略**：调整 `TP`、`PP`、`CP`（需满足 `TP * PP * CP` 整除 `4`）
-
-吞吐效率计算方式：`TOKENS_PER_STEP / sec_per_step`，其中 `sec_per_step` 为训练日志中 `elapsed time per iteration (ms)` 换算为秒后的值。
-
-#### 5.2 模型性能消融实验（选做，加分项）
-
-可选因子：学习率（`LR`）、训练步数（`TRAIN_ITERS`）、模型架构（`NUM_LAYERS` / `HIDDEN_SIZE` 等）、序列长度（`BATCH_LENGTH`）等。以最终验证集 `val loss` 为主要指标，以 MMLU/CMMLU 准确率为辅助指标。
+| 评测指标 | 口径说明 | 参考结果 |
+|----------|----------|----------|
+| 全量验证集 `val loss` ↓ | 纯下一 token 预测交叉熵（`PPL` ↓） | **`2.4564`**（`11.66`） |
+| `C-Eval (val)` ↑ | 5-shot `acc`（52 科共 1,346 题） | **`26.30%`**（354 / 1,346） |
+| `HellaSwag` ↑ | 10-shot `acc_norm`（10,042 题） | **`39.46%`**（3,963 / 10,042） |
+| `ARC-Easy` ↑ | 0-shot `acc` / `acc_norm`（2,376 题） | **`58.59%`** / **`51.01%`** |
 
 ### 6. 结果可视化
 
-项目提供了两个训练曲线可视化脚本（详见 [MindSpeed-LLM/docs/visualize_tool.md](./MindSpeed-LLM/docs/visualize_tool.md)）：
+项目提供了两个独立的训练曲线可视化脚本（详见 [MindSpeed-LLM/docs/visualize_tool.md](./MindSpeed-LLM/docs/visualize_tool.md)），可自动解析训练日志并将横轴换算为已消耗的 token 数：
 
 ```bash
-# 绘制训练与验证 loss 曲线
+# 绘制训练与验证 loss 曲线（支持同时传入多份日志进行对比）
 python scripts/plot_training_curves.py logs/exp1.log logs/exp2.log \
     --output outputs/comparison.png \
-    --smooth-window 50 \
-    --title "Experiment Comparison"
+    --smooth-window 20 \
+    --title "Learning Rate Comparison"
 
-# 绘制后期 exp(loss) 曲线
+# 绘制指定 token 阈值之后的 exp(loss) 曲线（适用于对比中后期收敛差异）
 python scripts/plot_exp_loss_after_tokens.py logs/exp1.log logs/exp2.log \
     --output outputs/exp_loss_comparison.png \
-    --token-threshold 1e9 \
-    --smooth-window 50
+    --token-threshold 5e9 \
+    --smooth-window 20
 ```
+
+### 7. 加分实验（选做）
+
+在完成默认实验的基础上，有余力的同学可以参与加分挑战：在相同的数据预算与硬件约束下，尽可能降低全量验证集上的纯下一 token 预测 `val loss`。
+
+#### 规则与约束
+
+- **允许修改**：
+  - 模型架构（例如注意力机制、归一化方式、残差连接、激活函数、MoE 结构与路由/负载均衡策略等）；
+  - 训练损失函数选择；
+  - 优化器、学习率调度器及相关训练超参数。
+- **不允许修改**：
+  - 全局批大小（固定 `GBS = 512`）；
+  - 训练步数（固定 `14,305` 步，即总训练 token 规模不变）；
+  - 训练与验证数据集（训练样本分布及其规模不变，禁止引入额外外部语料或修改验证集）。
+- **硬性限制**：
+  - 模型总参数量 **不超过 400M**（`<= 400,000,000`）；
+  - 单次完整训练总墙钟时间 **不超过 80 小时**（4 卡昇腾 910B 环境）。
+- **加分标准**：
+  - 使用同一全量验证集计算纯下一 token 预测 `val loss`，**若低于 `2.30`，即可获得加分奖励**。建议同时提交三个下游基准的评测结果。
+
+#### 实验建议
+
+建议先在短步数下做单变量对照实验验证改进有效性与吞吐开销，确认收益明确且整体训练时间落在 80 小时以内后，再启动完整的 30B 训练。修改模型代码后，可按需通过 `EXTRA_ARGS` 向 `scripts/pretrain_model.sh` 与 `scripts/run_eval.sh` 传入自定义参数。
 
 ## 实践作业提交内容
 
-- 预训练 log 文件和评估 log 文件
-- 实验报告（包括实验过程记录、预训练与评估结果分析、吞吐效率及可选性能消融实验分析等）
+- 默认实验的预训练日志文件、完整评估日志文件及 `eval_summary.json`
+- 实验报告，内容包括但不限于：
+  - 预分词统计与烟测验证记录；
+  - 学习率探索的实验设计、曲线对比图与最终学习率选择依据；
+  - 30B 正式预训练的 loss 曲线分析、吞吐效率记录与参考基线对标分析；
+  - 若完成了加分实验，请补充改进思路、关键代码改动说明、对照消融结果以及完整训练日志与评估结果。

@@ -38,7 +38,8 @@ def rms_norm_forward(self, x):
         register_asd_hook(x, self.weight)
     if self.use_fused_rmsnorm:
         weight = self.weight if not self.add_rmsnorm_offset else (1 + self.weight)
-        return torch_npu.npu_rms_norm(x, weight, epsilon=self.eps)[0]
+        x_in = x if x.is_contiguous() else x.contiguous()
+        return torch_npu.npu_rms_norm(x_in, weight, epsilon=self.eps)[0]
 
     output = self._norm(x.float()).type_as(x)
     return output * (self.weight if not self.add_rmsnorm_offset else (1 + self.weight))

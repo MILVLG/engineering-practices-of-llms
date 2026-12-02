@@ -36,6 +36,15 @@ def moe_layer_init_wrapper(init_func):
                                                                  linear_fc2=RowParallelLinear,))
             # For using layer_number when recompute activation function is enabled.
             self.shared_experts.layer_number = self.layer_number
+            if getattr(global_args, "shared_expert_gate", False):
+                gate = torch.nn.Linear(self.config.hidden_size, 1, bias=False)
+                self.config.init_method(gate.weight)
+                setattr(gate.weight, "sequence_parallel", self.config.sequence_parallel)
+                self.shared_expert_gate = gate
+            else:
+                self.shared_expert_gate = None
+        else:
+            self.shared_expert_gate = None
     return moe_layer_init
 
 
@@ -83,9 +92,12 @@ def moe_layer_forward(self, hidden_states: torch.Tensor):
     
     if args.n_shared_experts:
         share_experts_output, share_experts_bias = self.shared_experts(hidden_states)
+        if getattr(self, "shared_expert_gate", None) is not None:
+            gate_scale = torch.sigmoid(self.shared_expert_gate(hidden_states))
+            share_experts_output = gate_scale * share_experts_output
         output = output + share_experts_output
         
-        if self.token_dispatcher.add_bias:
+        if self.token_dispatcher.add_bias and share_experts_bias is not None:
             mlp_bias = mlp_bias + share_experts_bias
 
     return output, mlp_bias

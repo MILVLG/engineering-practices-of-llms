@@ -1,22 +1,19 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
-# === User configurable knobs ===
-DATA_ROOT=${DATA_ROOT:-/data/ep1/datasets/pretrain_mixed_20GB}
-TOKENIZER_DIR=${TOKENIZER_DIR:-assets/zen_tokenizer}
+# === Configurable parameters ===
+DATA_ROOT=${DATA_ROOT:-/data/ep1/datasets/pretrain_mixed}
+TOKENIZER_DIR=${TOKENIZER_DIR:-/data/ep1/tokenizers/deepseek-coder-1.3b-base}
 OUTPUT_ROOT=${OUTPUT_ROOT:-/data/ep1/datasets/pretrain_preprocessed}
-JSON_KEYS=${JSON_KEYS:-text}
-SEQ_LEN=${SEQ_LEN:-1000000000}
 WORKERS=${WORKERS:-32}
-TRAIN_SUBS=${TRAIN_SUBS:-8}
-VAL_SUBS=${VAL_SUBS:-1}
+BATCH_SIZE=${BATCH_SIZE:-4096}
+SPLITS=${SPLITS:-"smoke_test/train smoke_test/val val train"}
 
 if [[ ! -d "$DATA_ROOT" ]]; then
-  echo "[ERROR] DATA_ROOT '$DATA_ROOT' 不存在，请检查预训练混合数据集路径。" >&2
+  echo "[ERROR] DATA_ROOT '$DATA_ROOT' 不存在，请检查预训练语料目录。" >&2
   exit 1
 fi
 
@@ -25,37 +22,22 @@ if [[ ! -f "$TOKENIZER_DIR/tokenizer.json" ]]; then
   exit 1
 fi
 
-mkdir -p "$OUTPUT_ROOT/train" "$OUTPUT_ROOT/val"
-
-run_preprocess() {
-  local split=$1
-  local n_subsets=$2
-  local input_path="$DATA_ROOT/$split"
-  local out_prefix="$OUTPUT_ROOT/$split/mmap_data"
-
-  if [[ ! -e "$input_path" ]]; then
-    echo "[WARN] 跳过 split '$split'，路径 '$input_path' 不存在" >&2
-    return
+for split in $SPLITS; do
+  input_path="$DATA_ROOT/$split"
+  out_prefix="$OUTPUT_ROOT/$split/mmap_data_text_document"
+  if [[ ! -d "$input_path" ]]; then
+    echo "[WARN] 跳过不存在的子集: $input_path" >&2
+    continue
   fi
-
-  echo "[INFO] 开始处理 $split -> $out_prefix (key=$JSON_KEYS, workers=$WORKERS, n_subs=$n_subsets)"
-  python ./preprocess_data.py \
-    --input "$input_path" \
-    --handler-name GeneralPretrainHandler \
-    --json-keys "$JSON_KEYS" \
-    --n-subs "$n_subsets" \
-    --cache-dir "$out_prefix.cache" \
-    --tokenizer-type PretrainedFromHF \
-    --tokenizer-name-or-path "$TOKENIZER_DIR" \
-    --seq-length "$SEQ_LEN" \
-    --append-eod \
-    --dataset-impl mmap \
+  echo "[INFO] 开始预处理 $split -> ${out_prefix}.{bin,idx} (workers=${WORKERS})"
+  python scripts/fast_preprocess_data.py \
+    --input-dir "$input_path" \
     --output-prefix "$out_prefix" \
+    --tokenizer-dir "$TOKENIZER_DIR" \
     --workers "$WORKERS" \
-    --log-interval 200
-}
+    --batch-size "$BATCH_SIZE" \
+    --dtype uint16 \
+    --verify-megatron
+done
 
-run_preprocess train "$TRAIN_SUBS"
-run_preprocess val "$VAL_SUBS"
-
-echo "[INFO] 预处理完成，产物位于 $OUTPUT_ROOT/{train,val}/mmap_data_${JSON_KEYS}_document.{bin,idx}"
+echo "[INFO] 预分词全部完成，产物位于: $OUTPUT_ROOT"

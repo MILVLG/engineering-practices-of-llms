@@ -323,6 +323,8 @@ def pretrain(train_valid_test_dataset_provider,
     train_args, test_data_iterator_list = build_train_args(args, timers, train_valid_test_dataset_provider,
                                                            model_provider,
                                                            model_type, forward_step_func, process_non_loss_data_func)
+    test_data_iterator = test_data_iterator_list[0]
+    forward_step_func, model, optimizer, opt_param_scheduler, train_data_iterator, valid_data_iterator, process_non_loss_data_func, config = train_args
 
     if not args.do_train and not args.do_valid and not args.do_test:
         raise RuntimeError('no data loaded, you might give wrong data path.')

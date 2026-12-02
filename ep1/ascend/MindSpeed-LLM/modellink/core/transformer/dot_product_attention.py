@@ -292,7 +292,9 @@ def flash_attention_forward(
     seq_length, batch_size, n_head, head_dim = query.shape[0], query.shape[1], query.shape[2], query.shape[3]
     actual_seq_len = None
     if args.reset_attention_mask or args.reset_position_ids:
-        query, key, value = [rearrange(x, 's b h d -> (s b) h d') for x in [query, key, value]]
+        # position_ids is [b, s] -> view(-1) is batch-major (b s); rearrange to (b s) so
+        # TND token indices align 1:1 with actual_seq_len even when micro_batch_size > 1!
+        query, key, value = [rearrange(x, 's b h d -> (b s) h d').contiguous() for x in [query, key, value]]
         args.shape_order = "TND"
         actual_seq_len = get_actual_seq_len()
     else:
@@ -314,6 +316,11 @@ def flash_attention_forward(
             self.attention_mask = torch.triu(
                 torch.ones(seq_length, seq_length),
                 1).bool().npu()
+        elif args.reset_attention_mask or args.reset_position_ids:
+            # TND varlen causal attention uses compressed 2048x2048 upper-triangular bool mask
+            # with sparse_mode=2 (leftUpCausal, exact for sq==skv per packed doc).
+            self.attention_mask = get_attention_mask(mode='compressed')
+            args.sparse_mode = 2
         elif attention_mask is None:
             self.attention_mask = get_attention_mask()
         else:
@@ -389,7 +396,7 @@ def flash_attention_forward(
             )[0]
 
         if args.reset_attention_mask or args.reset_position_ids:
-            output = rearrange(output, '(s b) h d -> s b (h d)', s=seq_length)
+            output = rearrange(output, '(b s) h d -> s b (h d)', b=batch_size).contiguous()
         elif args.shape_order == "BNSD":
             output = rearrange(output, 'b h s d -> s b (h d)')
 

@@ -35,7 +35,7 @@ def get_gpt_layer_local_spec_wrapper(fn):
 
         res.submodules.input_layernorm = PTNorm
 
-        if qk_layernorm:
+        if qk_layernorm or args.qk_layernorm:
             res.submodules.self_attention.submodules.q_layernorm = PTNorm
             res.submodules.self_attention.submodules.k_layernorm = PTNorm
         res.submodules.pre_mlp_layernorm = PTNorm

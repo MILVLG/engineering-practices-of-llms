@@ -84,6 +84,7 @@ def load_args_from_checkpoint_wrapper(fn):
         _set_arg('num_experts')
         _set_arg('sequence_parallel', force=True)
         _set_arg('n_shared_experts', force=True)
+        _set_arg('shared_expert_gate', force=True)
         _set_arg('qk_layernorm', force=True)
         _set_arg('moe_intermediate_size', force=True)
         _set_arg('first_k_dense_replace', force=True)
