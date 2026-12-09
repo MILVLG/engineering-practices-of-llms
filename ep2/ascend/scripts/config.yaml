@@ -6,12 +6,12 @@ data:
     file_name: /work/formal/alpaca
     formatting: alpaca
     columns: {prompt: instruction, response: output, system: system}
-  template: qwen3
+  template: pocket_chat
   enable_thinking: false
   cutoff_len: 4096
   train_on_prompt: false
   preprocessing_num_workers: 24
-  tokenized_path: /work/formal/tokenized
+  tokenized_path: /work/formal/tokenized-pocket-chat-v1
 parallel:
   fsdp_size: 4
   fsdp_modules: ["model.layers.{*}"]

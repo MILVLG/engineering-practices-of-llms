@@ -9,7 +9,8 @@ source examples/fsdp2/env_config.sh
 if [[ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]]; then source /usr/local/Ascend/ascend-toolkit/set_env.sh; else source /usr/local/Ascend/cann/set_env.sh; fi
 export OMP_NUM_THREADS=2 TOKENIZERS_PARALLELISM=false
 python -c 'import torch, torch_npu; assert torch.npu.device_count()==4, "Expected four assigned NPUs"'
-test -s /work/formal/tokenized/dataset_dict.json
+test -s /work/formal/tokenized-pocket-chat-v1/dataset_dict.json
+python "$lesson/verify_boundary.py" /work/formal/tokenized-pocket-chat-v1 /work/base
 run=$(mktemp -d "/work/formal/${mode}-XXXXXX")
 echo "Run directory: $run"
 python - "$lesson/config.yaml" "$mode" "$run" <<'PY'
@@ -28,4 +29,8 @@ if [[ $mode == train ]]; then
   trap 'touch "$run/finished"; wait "$mon" || true' EXIT
   until test -f "$run/monitor.ready"; do kill -0 "$mon" || { cat "$run/swan.log"; exit 1; }; sleep 1; done
 fi
-/work/train-env/bin/python -m torch.distributed.run --standalone --nproc_per_node=4 train_fsdp2.py "$run/config.yaml" 2>&1 | tee "$run/train.log"
+/work/train-env/bin/python -m torch.distributed.run --master_addr=127.0.0.1 --master_port="${MASTER_PORT:-29653}" --nproc_per_node=4 train_fsdp2.py "$run/config.yaml" 2>&1 | tee "$run/train.log"
+if [[ $mode == smoke ]]; then
+  test -s "$run/weights/checkpoint-2/model.safetensors"
+  python "$lesson/verify_boundary.py" /work/formal/tokenized-pocket-chat-v1 "$run/weights/checkpoint-2"
+fi

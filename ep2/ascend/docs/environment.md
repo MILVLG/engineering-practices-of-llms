@@ -34,6 +34,8 @@ git clone https://github.com/Ascend/MindSpeed-LLM.git llm
 git -C llm checkout 20dcdb311e9c3041f9ac3e32cf2d1d913671a432
 git -C llm apply --check /lesson/ep2/ascend/scripts/half_epoch.patch
 git -C llm apply /lesson/ep2/ascend/scripts/half_epoch.patch
+git -C llm apply --check /lesson/ep2/ascend/scripts/pocket-template.patch
+git -C llm apply /lesson/ep2/ascend/scripts/pocket-template.patch
 git clone https://github.com/AISBench/benchmark.git ais
 git -C ais checkout 6af960100be4ba9e41c26f9676284bd3d77c7557
 
