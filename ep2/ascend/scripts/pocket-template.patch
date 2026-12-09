@@ -1,0 +1,10 @@
+--- a/mindspeed_llm/fsdp2/data/template.py
++++ b/mindspeed_llm/fsdp2/data/template.py
+@@ -525,4 +525,7 @@
+
+
++# Pocket uses ChatML role delimiters and starts the answer directly.
++TEMPLATES["pocket_chat"] = Template(**deepcopy(vars(TEMPLATES["qwen3"])))
++
+ register_template(
+     name="gpt",

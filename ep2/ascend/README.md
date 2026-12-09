@@ -36,7 +36,7 @@ python -c 'import torch, torch_npu; print(torch.npu.device_count()); assert torc
 
 ### 1. 实验设定
 
-单轮对话使用 Qwen3 模板，关闭 thinking，只对助手回答计算损失，最长 4,096 token。每卡微批为 2，累积 16 次梯度，GBS 为 4 × 2 × 16 = 128。训练集按 epoch 打乱，种子 42。AdamW 的峰值学习率为 1e-5，前 5% 步数预热，随后余弦衰减至零。完整配置见 [config.yaml](./scripts/config.yaml)。
+单轮对话使用与 Pocket 原版 chat template 对齐的角色标记，助手角色头后直接开始正文，只对助手回答计算损失，最长 4,096 token。每卡微批为 2，累积 16 次梯度，GBS 为 4 × 2 × 16 = 128。训练集按 epoch 打乱，种子 42。AdamW 的峰值学习率为 1e-5，前 5% 步数预热，随后余弦衰减至零。完整配置见 [config.yaml](./scripts/config.yaml)。
 
 ### 2. 获取数据与预分词
 
@@ -48,7 +48,7 @@ export HF_HUB_DISABLE_XET=1
 bash "$S/prepare.sh"
 ```
 
-确认日志给出的样本数为 1,231,406，且 `/work/formal/tokenized/dataset_dict.json` 存在，再启动训练。
+确认日志给出的样本数为 1,231,406，且 `/work/formal/tokenized-pocket-chat-v1/dataset_dict.json` 存在，再启动训练。
 
 ### 3. 环境烟测
 
@@ -56,7 +56,7 @@ bash "$S/prepare.sh"
 bash "$S/train.sh" smoke
 ```
 
-脚本从 Base 加载权重，用正式训练的 GBS 完成两次优化更新。检查终端中四卡初始化成功、loss 有限，且打印出的运行目录含有 `weights/checkpoint-2/model.safetensors`。正式训练会创建新目录并重新读取 Base。
+脚本会抽查真实样本，将第一个受监督 token 之前的输入与 Pocket 原版推理模板逐 token 对比，再从 Base 加载权重，用正式训练的 GBS 完成两次优化更新。导出后会用检查点自带的 tokenizer 再验证一次。旧版 `qwen3` 配置的分词缓存不能复用，请重新运行预分词。检查终端中四卡初始化成功、loss 有限，且打印出的运行目录含有 `weights/checkpoint-2/model.safetensors`。正式训练会创建新目录并重新读取 Base。
 
 ### 4. 模型微调
 
@@ -84,6 +84,8 @@ for step in 4811 9621 14432 19242 24053 28863; do
 done
 echo "$OUT"
 ```
+
+新模板训练的模型直接使用检查点自带的 chat template。若复评用旧 `qwen3` 配置训练的昇腾权重，可在单次调用 `infer.sh` 前设置 `EP2_LEGACY_PREFIX=1`，只为该次生成补齐训练时的空 thinking 前缀。请使用新的结果目录，勿对新版模型或 NVIDIA 权重启用该选项。
 
 推理日志及原始回答保存在每个步数的子目录中。为了与 NVIDIA 的 EvalScope 口径比较，评分复用相同的答案提取器、IFEval 约束检查和 HumanEval 隔离测试。下面在 **Linux CPU 评分机**的课程仓库根目录执行。安装 `bubblewrap`、`libseccomp2`、`util-linux` 和 `python3.10-venv`；使用共享盘，或先复制上一步的整个结果目录及 `/work/bench`。评分无需 NPU。
 
