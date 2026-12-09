@@ -1,4 +1,4 @@
-import json, math, pathlib, runpy, sys
+import json, pathlib, random, runpy, sys
 from langdetect import DetectorFactory
 
 DetectorFactory.seed = 0
@@ -57,6 +57,8 @@ with (out / (task + "-scored.jsonl")).open("w") as f:
                 ]
             }
         else:
+            # EvalScope 1.14.1 can sample a fallback letter for punctuation constraints.
+            random.seed(42 + j)
             scores = process_results(src["meta"], [response])
             weight = {
                 k: len(src["meta"]["instruction_id_list"])
