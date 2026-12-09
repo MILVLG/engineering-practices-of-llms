@@ -28,4 +28,5 @@ assert nltk.tokenize.sent_tokenize("Hello there. Goodbye now.")==["Hello there."
 assert nltk.tokenize.word_tokenize("Hello there.")==["Hello","there","."]
 assert instructions_util.count_sentences("Hello there. Goodbye now.")==2
 print("Verified English Punkt sentence tokenizer for IFEval",flush=True)
-runpy.run_path(str(Path(sys.executable).with_name("evalscope")),run_name="__main__")
+if __name__ == "__main__":
+    runpy.run_path(str(Path(sys.executable).with_name("evalscope")),run_name="__main__")
