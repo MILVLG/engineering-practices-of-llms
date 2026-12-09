@@ -1,0 +1,22 @@
+--- a/mindspeed_llm/fsdp2/train/trainer.py
++++ b/mindspeed_llm/fsdp2/train/trainer.py
+@@ -320,3 +320,3 @@
+                 # 5. Saving
+-                if args.save_steps > 0 and self.global_step % args.save_steps == 0:
++                if args.save_steps > 0 and (self.global_step == total_steps or update_step + 1 in {(total_updates_per_epoch + 1) // 2, total_updates_per_epoch}):
+                     if not args.output_dir:
+@@ -341,2 +341,14 @@
+                         logger.info_rank0(f"Distributed checkpoint saved at {save_checkpoint_path} successfully!")
++                        hf_dir = os.path.join(args.output_dir, f"checkpoint-{self.global_step}")
++                        opts = StateDictOptions(full_state_dict=True, cpu_offload=True)
++                        weights = get_model_state_dict(self.model.model, options=opts)
++                        if dist.get_rank() == 0:
++                            self.ckpt_manager.save_model_weights(hf_dir, weights, model_configs=[self.model.model.config, self.tokenizer])
++                            import shutil
++                            for name in ["chat_template.jinja", "generation_config.json"]:
++                                shutil.copy2(os.path.join("/work/base", name), os.path.join(hf_dir, name))
++                        del weights
++                        gc.collect()
++                        empty_cache()
++                        dist.barrier()
+                         cleanup_old_checkpoints(args, self.data_args.data_shared_file_system)
