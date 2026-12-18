@@ -42,11 +42,19 @@ export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0,1,2,3}"
 以下命令以 Ubuntu 22.04、Python 3.10 和支持 CUDA 12.4 的 NVIDIA 驱动为例。系统依赖包括 `git`、`curl`、`python3.10-venv`、`python3.10-dev`、`build-essential`、`bubblewrap` 和 `libseccomp2`。HumanEval 用 Bubblewrap 在隔离环境中执行模型生成的代码。
 
 ```bash
+# 在上一步创建的 EP2 工作目录执行。系统包未安装时，可请助教运行：
+# sudo apt-get update && sudo apt-get install -y git curl python3.10-venv python3.10-dev build-essential bubblewrap libseccomp2 util-linux
+cd "$EP2_WORKDIR"
+mkdir -p src
+git clone --branch v4.6.1 --depth 1 https://github.com/modelscope/ms-swift.git src/ms-swift
+git clone --branch v1.14.1 --depth 1 https://github.com/modelscope/evalscope.git src/evalscope
+
 python3.10 -m venv .venv
 source .venv/bin/activate
 python -m pip install -U pip
 pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
-pip install ms-swift==4.6.1 evalscope==1.14.1 transformers==4.57.6 huggingface-hub==0.36.2 datasets==4.8.4 swanlab nltk pyarrow
+python -m pip install ./src/ms-swift ./src/evalscope transformers==4.57.6 huggingface-hub==0.36.2 datasets==4.8.4 swanlab nltk pyarrow
+python -c 'from importlib.metadata import version; assert version("ms-swift") == "4.6.1" and version("evalscope") == "1.14.1"'
 python -c 'import torch; print(torch.__version__, torch.cuda.device_count()); assert torch.cuda.device_count() == 4'
 
 # GSM8K 与 IFEval 单独使用 vLLM 环境
