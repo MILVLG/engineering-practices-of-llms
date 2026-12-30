@@ -1,0 +1,32 @@
+[
+  {
+    "id": "P100",
+    "title": "A Survey of Ambiguity in 3D Visual Grounding",
+    "abstract": "A tutorial overview of resolving references to objects of the same class using colors and spatial relations in indoor point clouds."
+  },
+  {
+    "id": "P101",
+    "title": "Which Red Chair? Resolving Spatial References in Point Clouds",
+    "abstract": "When several objects share a category and color, the model represents relations between the target and nearby landmarks. We evaluate whether phrases such as left of the desk help distinguish identical chairs."
+  },
+  {
+    "id": "P102",
+    "title": "Evaluating Viewpoint Changes in Indoor Referring Expressions",
+    "abstract": "We construct pairs of 3D scenes observed from opposite directions. The benchmark tests whether a grounding model interprets left and right from the speaker's viewpoint or from a fixed room coordinate system."
+  },
+  {
+    "id": "P102",
+    "title": "Evaluating Viewpoint Changes in Indoor Referring Expressions",
+    "abstract": "We construct pairs of 3D scenes observed from opposite directions. The benchmark tests whether a grounding model interprets left and right from the speaker's viewpoint or from a fixed room coordinate system."
+  },
+  {
+    "id": "P103",
+    "title": "Color Matching for Furniture Catalogs",
+    "abstract": "This study estimates fabric colors from product photographs of chairs under different lighting conditions for retail catalog design."
+  },
+  {
+    "id": "P104",
+    "title": "Making Shorter Dialogues for Small Language Models",
+    "abstract": "We compare two approaches to compressing chat history and measure whether a small language model retains earlier instructions."
+  }
+]

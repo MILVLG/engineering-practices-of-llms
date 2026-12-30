@@ -1,0 +1,9 @@
+#!/bin/sh
+# 启动时固定到本项目。工作区可用 --workspace /绝对路径 覆盖。
+set -eu
+cd "$(dirname "$0")"
+if [ ! -x .venv/bin/python ]; then
+    echo '请按 README.md 创建 .venv 并安装 requirements.txt' >&2
+    exit 1
+fi
+exec .venv/bin/python -m pra "$@"

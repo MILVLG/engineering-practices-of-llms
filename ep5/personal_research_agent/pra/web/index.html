@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>研记 · 个人科研助手</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="currentColor"/>
+        <path d="M9 10q6 0 10 4v17q-4-4-10-4zM22 14q4-4 10-4v17q-6 0-10 4z" fill="#fcfaf0"/>
+        <path d="M25 9l5-4v13l-2-1-3 4z" fill="#eeb878"/>
+      </svg>
+      <strong class="brand">研记</strong>
+      <span class="subtitle">个人科研助手</span>
+      <span class="spacer"></span>
+      <span id="model" class="quiet">本地工作区</span>
+      <button id="refresh" class="icon" aria-label="刷新工作区" title="刷新工作区">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-1.5 6"/></svg>
+      </button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="toolbar row" aria-label="选择工作日期">
+      <div class="row date-nav">
+        <button id="previous" class="icon" aria-label="上一天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <label class="date-field">
+          <span id="date-label">选择日期</span>
+          <input type="date" id="date" required min="0001-01-01" max="9999-12-31" aria-label="工作日期">
+        </label>
+        <button id="next" class="icon" aria-label="下一天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button id="today" class="small">今天</button>
+      </div>
+      <button id="report" class="solid">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4"/></svg>
+        <span>生成简报</span>
+      </button>
+    </section>
+    <div id="feedback" hidden>
+      <div id="progress" role="status" hidden><span id="phase"></span><span id="elapsed" aria-live="off"></span></div>
+      <ol id="steps" aria-label="已完成的步骤" hidden></ol>
+      <div id="error" role="alert" hidden></div>
+    </div>
+    <div class="grid">
+      <div class="column">
+        <form id="composer" class="panel">
+          <div class="modes">
+            <div id="mode" role="group" aria-label="检索方式" aria-describedby="mode-hint">
+              <button type="button" id="mode-auto" data-mode="auto" aria-pressed="true">自主检索</button>
+              <button type="button" id="mode-offline" data-mode="offline" aria-pressed="false">离线</button>
+              <button type="button" id="mode-hybrid" data-mode="hybrid" aria-pressed="false" disabled>端云协同</button>
+            </div>
+            <details id="cloud-hint" hidden>
+              <summary>如何配置云端模型？</summary>
+              <p>请在启动服务的终端配置 PRA_CLOUD_BASE_URL、PRA_CLOUD_API_KEY 和 PRA_CLOUD_MODEL，再重启服务。请勿把密钥粘贴到消息框。</p>
+            </details>
+          </div>
+          <p id="mode-hint" class="quiet" aria-live="polite"></p>
+          <textarea id="message" rows="4" aria-label="给科研助手的消息" maxlength="4000" placeholder="记录实验进展，查询笔记，或输入「我想调研 Spatial Intelligence 相关论文」"></textarea>
+          <div class="row controls">
+            <button type="button" class="small" data-prefix="帮我记一下，">记笔记</button>
+            <button type="button" class="small" data-prefix="查一下我的笔记，">查笔记</button>
+            <span class="spacer"></span>
+            <kbd class="quiet">Enter 发送 · Shift + Enter 换行</kbd>
+            <button id="send" class="solid" type="submit">
+              <span>发送</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+        </form>
+        <section id="reply" class="panel" aria-live="polite" hidden>
+          <div class="row">
+            <strong>助手回复</strong>
+            <button id="dismiss" class="icon" aria-label="关闭回复" title="关闭并清除本标签页的当日问答">×</button>
+          </div>
+          <p id="question" hidden></p>
+          <p id="answer"></p>
+          <div id="results" hidden></div>
+          <details id="trace" hidden><summary>查看执行过程</summary><ol></ol></details>
+          <div id="search-form" hidden>
+            <label for="search-topic">调研主题</label>
+            <div class="row">
+              <input id="search-topic" maxlength="140" type="text" spellcheck="false" autocomplete="off">
+              <button id="search-submit" class="solid" type="button">在 arXiv 搜索</button>
+            </div>
+            <p id="search-hint" class="quiet"></p>
+          </div>
+        </section>
+        <section class="notes">
+          <div class="row heading">
+            <h1>研究笔记 <span id="count" class="count"></span></h1>
+            <select id="topic" aria-label="按主题筛选笔记"><option value="">全部主题</option></select>
+          </div>
+          <div id="notes"></div>
+        </section>
+      </div>
+      <aside class="column">
+        <section id="research" class="panel" hidden>
+          <div class="row heading">
+            <h2>主题荐读</h2>
+            <span id="research-count" class="quiet"></span>
+          </div>
+          <p id="research-topic"></p>
+          <div id="research-results"></div>
+        </section>
+        <section class="panel">
+          <div class="row heading">
+            <h2>每日论文推荐</h2>
+            <span class="quiet" id="pool"></span>
+          </div>
+          <div id="picks"></div>
+          <div id="paper-actions">
+            <button id="recommend">根据笔记推荐</button>
+            <button id="fetch" hidden title="连接 arXiv 下载候选论文">联网获取 arXiv ↗</button>
+          </div>
+        </section>
+        <section class="panel brief">
+          <div class="row heading">
+            <h2>每日简报</h2>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16a8 8 0 0 1 16 0M2 16h20M5 20h14M12 3v2M3 7l2 2M21 7l-2 2"/></svg>
+          </div>
+          <p class="quiet" id="preview"></p>
+          <button id="open" hidden>阅读简报 →</button>
+        </section>
+        <details id="integrations" class="panel" hidden>
+          <summary><strong>微信与飞书</strong><span id="integration-status" class="quiet"></span></summary>
+          <section>
+            <div class="row">
+              <strong>微信论文推送</strong>
+              <span id="wechat-status" class="quiet"></span>
+            </div>
+            <p id="wechat-info"></p>
+            <p id="wechat-window" hidden></p>
+            <p id="wechat-setup">在项目目录运行绑定命令，用本人微信扫码。<br>
+              Windows <code>.\research.cmd bind-wechat</code><br>
+              macOS / Linux <code>./research bind-wechat</code><br>
+              已有 DailyBot 的配置方式见下方指南。</p>
+            <ol id="wechat-papers" aria-label="待推送论文" hidden></ol>
+            <button type="button" class="small" id="push-wechat" hidden>立即推送当日论文</button>
+          </section>
+          <section>
+            <div class="row">
+              <strong>飞书资料与笔记</strong>
+              <span id="feishu-status" class="quiet"></span>
+            </div>
+            <p>读取云文档、知识库 Wiki 和个人多维表格。提问只使用本机模型，读取的内容不会写入笔记。</p>
+            <p id="feishu-setup">在启动终端设置应用凭证或 <code>PRA_FEISHU_USER_ACCESS_TOKEN</code>。授权后可直接粘贴飞书链接。</p>
+            <div id="feishu-panel" hidden>
+              <p id="feishu-mode"></p>
+              <label for="feishu-target">飞书资源</label>
+              <select id="feishu-target"></select>
+              <input id="feishu-link" type="url" aria-label="飞书资源链接" autocomplete="off" spellcheck="false"
+                placeholder="https://…feishu.cn/docx/…" maxlength="2048">
+              <p class="quiet" id="feishu-description"></p>
+              <label for="feishu-question">向本机模型提问（可留空）</label>
+              <input id="feishu-question" type="text" autocomplete="off" spellcheck="false"
+                placeholder="这份资料中有哪些实验结论？" maxlength="1000">
+              <div class="row">
+                <button type="button" class="small solid" id="read-feishu">读取内容</button>
+                <button type="button" class="small" id="sync-feishu" hidden>同步当日笔记</button>
+              </div>
+            </div>
+          </section>
+          <p id="integration-guide"><a href="/integrations.txt" target="_blank" rel="noopener noreferrer">查看配置指南 ↗</a>　设置后请重启服务。请勿在消息框输入密钥。</p>
+          <p id="integration-offline" hidden></p>
+        </details>
+      </aside>
+    </div>
+    <footer id="workspace" class="quiet"></footer>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <div class="row">
+      <strong id="dialog-title">每日简报</strong>
+      <span class="spacer"></span>
+      <button class="small" id="download">下载 Markdown</button>
+      <button class="icon" id="close" aria-label="关闭简报">×</button>
+    </div>
+    <article id="document"></article>
+  </dialog>
+</body>
+</html>
