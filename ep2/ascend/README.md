@@ -20,7 +20,7 @@
 
 ### 1. 登录环境与克隆代码
 
-通过课程提供的方式登录，先按[环境说明](./docs/environment.md)克隆课程和训练框架、安装依赖。以下命令在容器内同一个 Bash 会话执行。
+通过课程提供的方式登录，先按[环境说明](./docs/environment.md)依次克隆课程仓库、MindSpeed、MindSpeed-LLM 和 AISBench，并安装依赖。以下命令在容器内同一个 Bash 会话执行。
 
 ```bash
 export S=/lesson/ep2/ascend/scripts
@@ -87,12 +87,32 @@ echo "$OUT"
 
 新模板训练的模型直接使用检查点自带的 chat template。若复评用旧 `qwen3` 配置训练的昇腾权重，可在单次调用 `infer.sh` 前设置 `EP2_LEGACY_PREFIX=1`，只为该次生成补齐训练时的空 thinking 前缀。请使用新的结果目录，勿对新版模型或 NVIDIA 权重启用该选项。
 
-推理日志及原始回答保存在每个步数的子目录中。为了与 NVIDIA 的 EvalScope 口径比较，评分复用相同的答案提取器、IFEval 约束检查和 HumanEval 隔离测试。下面在 **Linux CPU 评分机**的课程仓库根目录执行。安装 `bubblewrap`、`libseccomp2`、`util-linux` 和 `python3.10-venv`；使用共享盘，或先复制上一步的整个结果目录及 `/work/bench`。评分无需 NPU。
+推理日志及原始回答保存在每个步数的子目录中。为了与 NVIDIA 的 EvalScope 口径比较，评分复用相同的答案提取器、IFEval 约束检查和 HumanEval 隔离测试。评分无需 NPU。若训练机和评分机没有共享盘，在**创建容器的宿主机**另开 Bash 终端，复制题库和本次推理结果。有共享盘的小组可跳过复制。
+
+```bash
+read -rp '宿主机上挂载到 /work 的数据目录: ' WORK
+read -rp '容器内刚才打印的 OUT（/work/eval-...）: ' CONTAINER_OUT
+read -rp '评分机 SSH 地址（用户@主机，或 SSH 别名）: ' SCORE_HOST
+ssh "$SCORE_HOST" 'mkdir -p "$HOME/ep2-score-input"'
+scp -r "$WORK/bench" "$WORK/${CONTAINER_OUT#/work/}" "$SCORE_HOST:ep2-score-input/"
+```
+
+接下来在 **Linux CPU 评分机**上执行。使用上述复制方式时，后面输入的两个目录分别为评分机家目录下的 `ep2-score-input/eval-...` 和 `ep2-score-input/bench`，请输入绝对路径。Ubuntu 22.04 系统依赖未安装时，可由助教执行 `sudo apt-get update && sudo apt-get install -y git python3.10-venv bubblewrap libseccomp2 util-linux`。如果评分机没有课程仓库，先在该机执行下面两行；已有仓库时直接进入其根目录。
+
+```bash
+git clone https://github.com/MILVLG/engineering-practices-of-llms.git
+cd engineering-practices-of-llms
+```
+
+在评分机的课程仓库根目录执行以下命令，从 EvalScope 官方仓库安装与 NVIDIA 组相同的版本。
 
 ```bash
 python3.10 -m venv .score-env
 source .score-env/bin/activate
-pip install evalscope==1.14.1 nltk langdetect
+mkdir -p "$HOME/ep2-src"
+git clone --branch v1.14.1 --depth 1 https://github.com/modelscope/evalscope.git "$HOME/ep2-src/evalscope"
+python -m pip install "$HOME/ep2-src/evalscope" nltk langdetect
+python -c 'from importlib.metadata import version; assert version("evalscope") == "1.14.1"'
 export NLTK_DATA="$HOME/.cache/ep2-nltk"
 python -m nltk.downloader -d "$NLTK_DATA" punkt punkt_tab
 python ep2/nvidia/evalscope_humaneval.py --self-test
