@@ -1,0 +1,17 @@
+[
+  {
+    "id": "P101",
+    "title": "Which Red Chair? Resolving Spatial References in Point Clouds",
+    "abstract": "When several objects share a category and color, the model represents relations between the target and nearby landmarks. We evaluate whether phrases such as left of the desk help distinguish identical chairs."
+  },
+  {
+    "id": "P201",
+    "title": "When Summaries Forget Tool Results",
+    "abstract": "We trace a coding assistant that reopens files after the conversation is shortened. A structured list of completed tool calls and their file paths is compared with a free-form summary to evaluate repeated reads."
+  },
+  {
+    "id": "P202",
+    "title": "Leaf Color as an Indicator of Soil Moisture",
+    "abstract": "The study measures plant stress in greenhouse crops from photographs of leaves and moisture sensors."
+  }
+]

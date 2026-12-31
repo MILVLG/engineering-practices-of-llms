@@ -1,0 +1,34 @@
+# 本地权重和下载缓存，无论文件放在哪个目录都避免误提交
+/models/
+*.safetensors
+*.gguf
+*.pt
+*.bin
+*.onnx
+*.part
+/.cache/
+
+# 个人记录与演示副本，sample/ 仅含课程模拟材料
+/workspace/
+/demo*/
+/runs/
+# 防止 --workspace 指向仓库内其他目录时误提交个人数据
+**/.lock
+**/state.json
+**/.clawbot.json
+**/notes/*.md
+**/papers/*.json
+**/reports/*.md
+**/research/*.json
+!sample/state.json
+!sample/notes/*.md
+!sample/papers/*.json
+*.log
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.DS_Store
